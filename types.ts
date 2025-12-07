@@ -16,6 +16,7 @@ export enum Term {
 }
 
 export enum AppMode {
+  ApiKeySetup = 'API_KEY_SETUP',
   Setup = 'SETUP',
   Dashboard = 'DASHBOARD',
   VocabPractice = 'VOCAB_PRACTICE',

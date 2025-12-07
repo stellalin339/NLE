@@ -1,10 +1,11 @@
 import { GoogleGenAI, Type, Modality } from "@google/genai";
 import { Publisher, Grade, Term, VocabItem, TestPaperData, WritingFeedback, PracticeSessionData, WordDefinition } from '../types';
+import { getApiKey } from '../utils/apiKeyManager';
 
 const getAiClient = () => {
-  const apiKey = process.env.GEMINI_API_KEY || process.env.API_KEY;
+  const apiKey = getApiKey();
   if (!apiKey) {
-    throw new Error("GEMINI_API_KEY not found. Please set it in your .env.local file.");
+    throw new Error("API Key not found. Please set your Gemini API key in the settings.");
   }
   return new GoogleGenAI({ apiKey });
 };

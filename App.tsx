@@ -14,6 +14,7 @@ import {
   WordDefinition
 } from './types';
 import * as GeminiService from './services/geminiService';
+import { getApiKey as getStoredApiKey, setApiKey as saveApiKey, hasApiKey } from './utils/apiKeyManager';
 
 // --- Icons ---
 const CheckIcon = () => <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6 text-green-500" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" /></svg>;
@@ -22,7 +23,10 @@ const BackIcon = () => <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-
 const SearchIcon = () => <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>;
 
 export default function App() {
-  const [mode, setMode] = useState<AppMode>(AppMode.Setup);
+  // Check API key on mount
+  const [mode, setMode] = useState<AppMode>(() => {
+    return hasApiKey() ? AppMode.Setup : AppMode.ApiKeySetup;
+  });
   const [config, setConfig] = useState<TextbookConfig | null>(null);
   
   // Data State
@@ -97,14 +101,24 @@ export default function App() {
             <span className="font-bold text-lg text-slate-800 cursor-pointer hidden sm:block">Middle School English Master</span>
             <span className="font-bold text-lg text-slate-800 cursor-pointer sm:hidden">English Master</span>
           </div>
-          {config && mode !== AppMode.Setup && (
-            <button 
-              onClick={() => setMode(AppMode.Dashboard)}
-              className="text-sm font-medium text-slate-500 hover:text-brand-600"
-            >
-              Dashboard
-            </button>
-          )}
+          <div className="flex items-center gap-4">
+            {config && mode !== AppMode.Setup && mode !== AppMode.ApiKeySetup && (
+              <button 
+                onClick={() => setMode(AppMode.Dashboard)}
+                className="text-sm font-medium text-slate-500 hover:text-brand-600"
+              >
+                Dashboard
+              </button>
+            )}
+            {mode !== AppMode.ApiKeySetup && (
+              <button 
+                onClick={() => setMode(AppMode.ApiKeySetup)}
+                className="text-sm font-medium text-slate-500 hover:text-brand-600"
+              >
+                修改密钥
+              </button>
+            )}
+          </div>
         </div>
       </nav>
 
@@ -116,6 +130,18 @@ export default function App() {
           </div>
         ) : (
           <>
+            {mode === AppMode.ApiKeySetup && (
+              <ApiKeySetupView 
+                onSave={() => {
+                  setMode(AppMode.Setup);
+                }}
+                onCancel={() => {
+                  if (hasApiKey()) {
+                    setMode(config ? AppMode.Dashboard : AppMode.Setup);
+                  }
+                }}
+              />
+            )}
             {mode === AppMode.Setup && <SetupView onSave={handleConfigSave} />}
             {mode === AppMode.Dashboard && config && (
               <Dashboard 
@@ -267,6 +293,93 @@ function TextSelectionLookup({ children }: { children: React.ReactNode }) {
 }
 
 // --- Sub Components ---
+
+function ApiKeySetupView({ onSave, onCancel }: { onSave: () => void; onCancel: () => void }) {
+  const [apiKey, setApiKey] = useState<string>(getStoredApiKey() || '');
+  const [error, setError] = useState<string>('');
+  const [isSaving, setIsSaving] = useState(false);
+
+  const handleSave = () => {
+    const trimmedKey = apiKey.trim();
+    if (!trimmedKey) {
+      setError('请输入 API 密钥');
+      return;
+    }
+    
+    setIsSaving(true);
+    setError('');
+    
+    try {
+      saveApiKey(trimmedKey);
+      onSave();
+    } catch (e) {
+      setError('保存失败，请重试');
+      console.error(e);
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      handleSave();
+    }
+  };
+
+  return (
+    <div className="max-w-xl mx-auto bg-white rounded-2xl shadow-xl p-8 border border-slate-100">
+      <h2 className="text-2xl font-bold text-slate-800 mb-2 text-center">设置 API 密钥</h2>
+      <p className="text-sm text-slate-500 mb-6 text-center">
+        请输入您的 Gemini API 密钥。密钥将保存在本地浏览器中，不会上传到服务器。
+      </p>
+      
+      <div className="space-y-4">
+        <div>
+          <label className="block text-sm font-medium text-slate-700 mb-2">
+            Gemini API Key
+          </label>
+          <input
+            type="password"
+            value={apiKey}
+            onChange={(e) => {
+              setApiKey(e.target.value);
+              setError('');
+            }}
+            onKeyDown={handleKeyDown}
+            placeholder="请输入您的 API 密钥"
+            className="w-full rounded-lg border-slate-300 border p-3 focus:ring-2 focus:ring-brand-500 focus:border-transparent outline-none font-mono text-sm"
+            autoFocus
+          />
+          {error && (
+            <p className="mt-2 text-sm text-red-600">{error}</p>
+          )}
+          <p className="mt-2 text-xs text-slate-500">
+            您可以在 <a href="https://makersuite.google.com/app/apikey" target="_blank" rel="noopener noreferrer" className="text-brand-600 hover:underline">Google AI Studio</a> 获取 API 密钥
+          </p>
+        </div>
+
+        <div className="flex gap-3 mt-6">
+          {hasApiKey() && (
+            <button
+              onClick={onCancel}
+              className="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold py-3 rounded-xl transition-colors"
+            >
+              取消
+            </button>
+          )}
+          <button
+            onClick={handleSave}
+            disabled={isSaving || !apiKey.trim()}
+            className="flex-1 bg-brand-600 hover:bg-brand-700 text-white font-bold py-3 rounded-xl transition-all shadow-lg hover:shadow-xl transform hover:-translate-y-0.5 disabled:opacity-50 disabled:cursor-not-allowed disabled:transform-none"
+          >
+            {isSaving ? '保存中...' : '保存密钥'}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 function SetupView({ onSave }: { onSave: (config: TextbookConfig) => void }) {
   const [publisher, setPublisher] = useState<Publisher>(Publisher.PEP);
